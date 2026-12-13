@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Helping Hand ₹100 Fund</title>
+  <title>Helping Hand Fund</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #f2f5fa; margin: 0; padding: 14px; color: #111827; }
     .card { background: #fff; border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
@@ -31,7 +31,7 @@
   <div class="card">
     <div class="mode-bar">
       <div>
-        <h2 style="margin:0; font-size:20px;">Helping Hand ₹100 Fund</h2>
+        <h2 style="margin:0; font-size:20px;">Helping Hand Fund</h2>
         <small style="color:#4b5563;">UPI: adityabaghel7861@okicici</small>
       </div>
       <div>
@@ -55,16 +55,16 @@
     <label style="font-weight:700;">Select Month</label>
     <select id="monthSelect" onchange="render()"></select>
 
-    <label style="font-weight:700;">Select Member & Pay (Min ₹100)</label>
+    <label style="font-weight:700;">Select Member & Pay</label>
     <select id="payerSelect"></select>
 
-    <label style="font-weight:700;">Custom Amount (₹, Min 100)</label>
-    <input id="amountInput" type="number" min="100" step="1" value="100" placeholder="Enter amount (min ₹100)" oninput="syncPaymentAmount()" />
-    <small id="amtMsg" style="color:#4b5563; display:block; margin-bottom:8px;">Minimum amount: ₹100</small>
+    <label style="font-weight:700;">Custom Amount (₹1 ya usse zyada kitni bhi)</label>
+    <input id="amountInput" type="number" min="1" step="any" value="100" placeholder="Enter amount (₹1 or more)" oninput="syncPaymentAmount()" />
+    <small id="amtMsg" style="color:#4b5563; display:block; margin-bottom:8px;">Paying ₹100</small>
 
     <input id="utrInput" type="text" placeholder="UTR / Ref note (optional)" />
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <a id="upiPayBtn" class="btn" href="upi://pay?pa=adityabaghel7861@okicici&pn=Helping%20Hand%20Group&am=100&cu=INR" onclick="return validateMinAmount()">Open UPI App (₹100)</a>
+      <a id="upiPayBtn" class="btn" href="upi://pay?pa=adityabaghel7861@okicici&pn=Helping%20Hand%20Group&am=100&cu=INR" onclick="return validateAmount()">Open UPI App (₹100)</a>
       <button id="submitPayBtn" class="btn btn-green" type="button" onclick="submitCustomPayment()">Submit ₹100 Paid</button>
     </div>
   </div>
@@ -115,200 +115,37 @@
       } catch (e) {}
     }
 
-    function getValidAmount() {
+    function getAmountValue() {
       const inp = document.getElementById("amountInput");
-      const val = Number(inp ? inp.value : 100);
-      return Number.isFinite(val) ? val : 100;
+      const val = Number(inp ? inp.value : 0);
+      return Number.isFinite(val) ? val : NaN;
+    }
+
+    function formatAmt(amt) {
+      return Number.isInteger(amt) ? String(amt) : String(Number(amt.toFixed(2)));
     }
 
     function syncPaymentAmount() {
-      const amt = getValidAmount();
+      const rawAmt = getAmountValue();
       const upiBtn = document.getElementById("upiPayBtn");
       const subBtn = document.getElementById("submitPayBtn");
       const msg = document.getElementById("amtMsg");
 
-      if (amt < 100) {
+      if (!Number.isFinite(rawAmt) || rawAmt < 1) {
         if (msg) {
           msg.style.color = "#b91c1c";
-          msg.textContent = "Amount ₹100 ya usse zyada hona chahiye.";
+          msg.textContent = "Kripya ₹1 ya usse zyada amount daalein.";
         }
-        if (upiBtn) upiBtn.textContent = "Open UPI App (Min ₹100)";
-        if (subBtn) subBtn.textContent = "Submit Paid (Min ₹100)";
+        if (upiBtn) upiBtn.textContent = "Open UPI App";
+        if (subBtn) subBtn.textContent = "Submit Paid";
         return;
       }
 
+      const amtStr = formatAmt(rawAmt);
       if (msg) {
         msg.style.color = "#4b5563";
-        msg.textContent = "Paying ₹" + amt;
+        msg.textContent = "Paying ₹" + amtStr;
       }
       if (upiBtn) {
-        upiBtn.href = "upi://pay?pa=adityabaghel7861@okicici&pn=Helping%20Hand%20Group&am=" + encodeURIComponent(amt) + "&cu=INR";
-        upiBtn.textContent = "Open UPI App (₹" + amt + ")";
-      }
-      if (subBtn) {
-        subBtn.textContent = "Submit ₹" + amt + " Paid";
-      }
-    }
-
-    function validateMinAmount() {
-      const amt = getValidAmount();
-      if (amt < 100) {
-        alert("Minimum payment ₹100 hai. Kripya ₹100 ya usse zyada amount daalein.");
-        return false;
-      }
-      syncPaymentAmount();
-      return true;
-    }
-
-    function submitCustomPayment() {
-      if (!validateMinAmount()) return;
-      const amt = getValidAmount();
-      markPending(amt);
-    }
-
-    function markPending(amount) {
-      const month = document.getElementById("monthSelect").value;
-      const memberId = document.getElementById("payerSelect").value;
-      const utr = (document.getElementById("utrInput").value || "").trim();
-      const paidAmt = Number(amount);
-
-      if (!state.records[month]) state.records[month] = {};
-      state.records[month][memberId] = {
-        status: "pending",
-        amount: paidAmt,
-        utr: utr,
-        updatedAt: new Date().toISOString()
-      };
-      saveState();
-      document.getElementById("utrInput").value = "";
-      render();
-      alert("₹" + paidAmt + " payment pending approval ke liye submit ho gaya hai.");
-    }
-
-    function approvePayment(memberId) {
-      if (!isAdmin) return;
-      const month = document.getElementById("monthSelect").value;
-      const cur = state.records[month] && state.records[month][memberId];
-      const amt = cur && cur.amount ? cur.amount : 100;
-      state.records[month][memberId] = {
-        status: "paid",
-        amount: amt,
-        utr: cur && cur.utr ? cur.utr : "",
-        updatedAt: new Date().toISOString()
-      };
-      saveState();
-      render();
-    }
-
-    function markUnpaid(memberId) {
-      if (!isAdmin) return;
-      const month = document.getElementById("monthSelect").value;
-      if (state.records[month]) delete state.records[month][memberId];
-      saveState();
-      render();
-    }
-
-    function toggleAdmin() {
-      isAdmin = !isAdmin;
-      document.getElementById("roleBtn").textContent = "Admin Mode: " + (isAdmin ? "ON" : "OFF");
-      render();
-    }
-
-    function initControls() {
-      const mSel = document.getElementById("monthSelect");
-      mSel.innerHTML = MONTHS.map(m => `<option value="${m}">${m}</option>`).join("");
-
-      const pSel = document.getElementById("payerSelect");
-      pSel.innerHTML = state.members.map(m => `<option value="${m.id}">${m.id} - ${m.name}</option>`).join("");
-      syncPaymentAmount();
-    }
-
-    function render() {
-      const month = document.getElementById("monthSelect").value || MONTHS[0];
-      const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
-      const mRec = state.records[month] || {};
-
-      let monthPaidAmt = 0;
-      Object.values(mRec).forEach(r => {
-        if (r && r.status === "paid") monthPaidAmt += Number(r.amount || 100);
-      });
-
-      let allPaidAmt = 0;
-      Object.values(state.records).forEach(monthObj => {
-        Object.values(monthObj || {}).forEach(r => {
-          if (r && r.status === "paid") allPaidAmt += Number(r.amount || 100);
-        });
-      });
-
-      document.getElementById("grandTotalEl").textContent = "₹" + (Number(state.baseFund || 0) + allPaidAmt).toLocaleString("en-IN");
-      document.getElementById("monthLabelEl").textContent = month + " Paid";
-      document.getElementById("monthTotalEl").textContent = "₹" + monthPaidAmt.toLocaleString("en-IN");
-      document.getElementById("dashTitle").textContent = `Members Dashboard (${state.members.length})`;
-
-      const list = document.getElementById("listContainer");
-      const filtered = state.members.filter(m =>
-        m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)
-      );
-
-      list.innerHTML = filtered.map(m => {
-        const rec = mRec[m.id];
-        const status = rec ? rec.status : "unpaid";
-        const amt = rec && rec.amount ? rec.amount : 100;
-        const badgeClass = status === "paid" ? "paid" : status === "pending" ? "pending" : "unpaid";
-        const badgeText = status === "paid" ? `PAID ₹${amt}` : status === "pending" ? `PENDING ₹${amt}` : "UNPAID";
-
-        let adminActions = "";
-        if (isAdmin) {
-          if (status !== "paid") {
-            adminActions += `<button class="btn btn-green btn-sm" type="button" onclick="approvePayment('${m.id}')">Approve</button>`;
-          }
-          if (status !== "unpaid") {
-            adminActions += `<button class="btn btn-sm" style="background:#6b7280;" type="button" onclick="markUnpaid('${m.id}')">Reset</button>`;
-          }
-        }
-
-        return `
-          <div class="row">
-            <div>
-              <div style="font-weight:700;">${m.name} <span style="color:#6b7280; font-size:12px;">(${m.id})</span></div>
-              ${rec && rec.utr ? `<small style="color:#4b5563;">Ref: ${rec.utr}</small>` : ""}
-            </div>
-            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-              <span class="badge ${badgeClass}">${badgeText}</span>
-              ${adminActions}
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    function exportCsv() {
-      const month = document.getElementById("monthSelect").value;
-      const mRec = state.records[month] || {};
-      const rows = [["Member ID", "Name", "Month", "Status", "Amount", "Ref"]];
-      state.members.forEach(m => {
-        const r = mRec[m.id];
-        rows.push([
-          m.id,
-          m.name,
-          month,
-          r ? r.status : "unpaid",
-          r && r.amount ? r.amount : 0,
-          r && r.utr ? r.utr : ""
-        ]);
-      });
-      const csv = rows.map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `helping-hand-${month}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    initControls();
-    render();
-  </script>
-</body>
-</html>
+        upiBtn.href = "upi://pay?pa=adity
+          
