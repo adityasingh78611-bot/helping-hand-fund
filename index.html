@@ -114,7 +114,6 @@
     const BASE_FUND = 36120;
     const MONTHS = ["2026-12", "2027-01", "2027-02", "2027-03"];
 
-    // Raw sheet names in ALL CAPS — yahan apni sheet ke ALL CAPS names paste karein
     const RAW_MEMBER_NAMES = Array.from({ length: 140 }, (_, i) => "MEMBER " + (i + 1));
 
     function toProperName(rawName) {
@@ -227,5 +226,259 @@
       const monthEl = document.getElementById("monthSelect");
       const payerEl = document.getElementById("payerSelect");
       const amtEl = document.getElementById("amountInput");
-      const utrEl = document.getElementBy
-      
+      const utrEl = document.getElementById("utrInput");
+
+      const month = monthEl ? monthEl.value : MONTHS[0];
+      const memberId = payerEl ? payerEl.value : "";
+      if (!memberId) {
+        alert("Kripya pehle ek member select karein.");
+        return;
+      }
+
+      const raw = amtEl ? String(amtEl.value || "").trim() : "";
+      const num = Number(raw);
+      if (raw === "" || !Number.isFinite(num) || num <= 0) {
+        alert("Kripya koi bhi valid amount daalein.");
+        return;
+      }
+
+      const memberObj = state.members.find(m => m.id === memberId);
+      const memberName = memberObj ? memberObj.name : memberId;
+      const paidAmt = Number(formatAmt(num));
+      const utr = utrEl ? String(utrEl.value || "").trim() : "";
+
+      if (!state.records[month]) state.records[month] = {};
+      state.records[month][memberId] = {
+        status: "pending",
+        amount: paidAmt,
+        utr: utr,
+        updatedAt: new Date().toISOString()
+      };
+      saveState();
+      if (utrEl) utrEl.value = "";
+      render();
+      alert(memberName + " ke liye ₹" + formatAmt(paidAmt) + " pending approval ke liye submit ho gaya hai.");
+    }
+
+    function approvePayment(memberId) {
+      if (!isAdmin) return;
+      const monthEl = document.getElementById("monthSelect");
+      const month = monthEl ? monthEl.value : MONTHS[0];
+      if (!state.records[month]) state.records[month] = {};
+      const cur = state.records[month][memberId];
+      const amt = cur && cur.amount !== undefined ? Number(cur.amount) : 0;
+      state.records[month][memberId] = {
+        status: "paid",
+        amount: amt,
+        utr: cur && cur.utr ? cur.utr : "",
+        updatedAt: new Date().toISOString()
+      };
+      saveState();
+      render();
+    }
+
+    function markUnpaid(memberId) {
+      if (!isAdmin) return;
+      const monthEl = document.getElementById("monthSelect");
+      const month = monthEl ? monthEl.value : MONTHS[0];
+      if (state.records[month]) delete state.records[month][memberId];
+      saveState();
+      render();
+    }
+
+    function toggleAdmin() {
+      isAdmin = !isAdmin;
+      const btn = document.getElementById("roleBtn");
+      if (btn) btn.textContent = "Admin Mode: " + (isAdmin ? "ON" : "OFF");
+      render();
+    }
+
+    function setStatusFilter(nextFilter) {
+      statusFilter = nextFilter;
+      ["all", "paid", "pending", "unpaid"].forEach(k => {
+        const chip = document.getElementById("chip-" + k);
+        if (chip) chip.classList.toggle("active", k === nextFilter);
+      });
+      render();
+    }
+
+    function filterPayerDropdown() {
+      const pSel = document.getElementById("payerSelect");
+      if (!pSel) return;
+      const prevSelected = pSel.value;
+      const searchEl = document.getElementById("payerSearchInput");
+      const q = searchEl ? String(searchEl.value || "").trim().toLowerCase() : "";
+
+      const matches = state.members.filter(m =>
+        m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)
+      );
+
+      if (matches.length === 0) {
+        pSel.innerHTML = `<option value="">No matching member</option>`;
+        return;
+      }
+
+      pSel.innerHTML = matches.map(m => `<option value="${m.id}">${m.id} - ${m.name}</option>`).join("");
+      if (matches.some(m => m.id === prevSelected)) {
+        pSel.value = prevSelected;
+      } else {
+        pSel.value = matches[0].id;
+      }
+    }
+
+    function initControls() {
+      const mSel = document.getElementById("monthSelect");
+      if (mSel) {
+        mSel.innerHTML = MONTHS.map(m => `<option value="${m}">${m}</option>`).join("");
+        if (!mSel.value) mSel.value = MONTHS[0];
+      }
+      filterPayerDropdown();
+      syncPaymentAmount();
+    }
+
+    function renderApprovals(month, mRec) {
+      const adminCard = document.getElementById("adminApprovalCard");
+      if (!adminCard) return;
+
+      if (!isAdmin) {
+        adminCard.style.display = "none";
+        return;
+      }
+      adminCard.style.display = "block";
+
+      const pendingMembers = state.members.filter(m => mRec[m.id] && mRec[m.id].status === "pending");
+      const badge = document.getElementById("pendingCountBadge");
+      if (badge) badge.textContent = pendingMembers.length + " Pending";
+
+      const box = document.getElementById("approvalList");
+      if (!box) return;
+
+      if (pendingMembers.length === 0) {
+        box.innerHTML = `<div style="color:#6b7280; font-size:13px; padding:6px 0;">${month} ke liye koi pending request nahi hai.</div>`;
+        return;
+      }
+
+      box.innerHTML = pendingMembers.map(m => {
+        const rec = mRec[m.id];
+        const amt = formatAmt(Number(rec.amount || 0));
+        return `
+          <div class="row">
+            <div>
+              <div style="font-weight:700;">${m.name} <span style="color:#6b7280; font-size:12px;">(${m.id})</span></div>
+              <small style="color:#92400e; font-weight:700;">Amount: ₹${amt}</small>
+              ${rec.utr ? `<small style="color:#4b5563; display:block;">Ref: ${rec.utr}</small>` : ""}
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-green btn-sm" type="button" onclick="approvePayment('${m.id}')">Approve</button>
+              <button class="btn btn-sm" style="background:#6b7280;" type="button" onclick="markUnpaid('${m.id}')">Reject</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function render() {
+      const monthEl = document.getElementById("monthSelect");
+      const month = (monthEl && monthEl.value) ? monthEl.value : MONTHS[0];
+      const searchEl = document.getElementById("searchInput");
+      const q = searchEl ? String(searchEl.value || "").trim().toLowerCase() : "";
+      const mRec = state.records[month] || {};
+
+      let monthPaidAmt = 0;
+      Object.values(mRec).forEach(r => {
+        if (r && r.status === "paid") monthPaidAmt += Number(r.amount || 0);
+      });
+
+      let allPaidAmt = 0;
+      Object.values(state.records).forEach(monthObj => {
+        Object.values(monthObj || {}).forEach(r => {
+          if (r && r.status === "paid") allPaidAmt += Number(r.amount || 0);
+        });
+      });
+
+      const grandEl = document.getElementById("grandTotalEl");
+      const mLabelEl = document.getElementById("monthLabelEl");
+      const mTotEl = document.getElementById("monthTotalEl");
+      const dTitleEl = document.getElementById("dashTitle");
+
+      if (grandEl) grandEl.textContent = "₹" + (Number(state.baseFund || 0) + allPaidAmt).toLocaleString("en-IN");
+      if (mLabelEl) mLabelEl.textContent = month + " Paid";
+      if (mTotEl) mTotEl.textContent = "₹" + monthPaidAmt.toLocaleString("en-IN");
+      if (dTitleEl) dTitleEl.textContent = `Members Dashboard (${state.members.length})`;
+
+      renderApprovals(month, mRec);
+
+      const list = document.getElementById("listContainer");
+      if (!list) return;
+
+      const filtered = state.members.filter(m => {
+        const matchesText = m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
+        if (!matchesText) return false;
+        const curStatus = (mRec[m.id] && mRec[m.id].status) ? mRec[m.id].status : "unpaid";
+        if (statusFilter === "all") return true;
+        return curStatus === statusFilter;
+      });
+
+      list.innerHTML = filtered.map(m => {
+        const rec = mRec[m.id];
+        const status = rec ? rec.status : "unpaid";
+        const amt = rec && rec.amount !== undefined ? formatAmt(Number(rec.amount)) : "0";
+        const badgeClass = status === "paid" ? "paid" : status === "pending" ? "pending" : "unpaid";
+        const badgeText = status === "paid" ? `PAID ₹${amt}` : status === "pending" ? `PENDING ₹${amt}` : "UNPAID";
+
+        let adminActions = "";
+        if (isAdmin) {
+          if (status !== "paid") {
+            adminActions += `<button class="btn btn-green btn-sm" type="button" onclick="approvePayment('${m.id}')">Approve</button>`;
+          }
+          if (status !== "unpaid") {
+            adminActions += `<button class="btn btn-sm" style="background:#6b7280;" type="button" onclick="markUnpaid('${m.id}')">Reset</button>`;
+          }
+        }
+
+        return `
+          <div class="row">
+            <div>
+              <div style="font-weight:700;">${m.name} <span style="color:#6b7280; font-size:12px;">(${m.id})</span></div>
+              ${rec && rec.utr ? `<small style="color:#4b5563;">Ref: ${rec.utr}</small>` : ""}
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span class="badge ${badgeClass}">${badgeText}</span>
+              ${adminActions}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function exportCsv() {
+      const monthEl = document.getElementById("monthSelect");
+      const month = (monthEl && monthEl.value) ? monthEl.value : MONTHS[0];
+      const mRec = state.records[month] || {};
+      const rows = [["Member ID", "Name", "Month", "Status", "Amount", "Ref"]];
+      state.members.forEach(m => {
+        const r = mRec[m.id];
+        rows.push([
+          m.id,
+          m.name,
+          month,
+          r ? r.status : "unpaid",
+          r && r.amount !== undefined ? r.amount : 0,
+          r && r.utr ? r.utr : ""
+        ]);
+      });
+      const csv = rows.map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `helping-hand-${month}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    initControls();
+    render();
+  </script>
+</body>
+</html>
