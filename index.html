@@ -55,12 +55,15 @@
     <label style="font-weight:700;">Select Month</label>
     <select id="monthSelect" onchange="render()"></select>
 
+    <label style="font-weight:700;">Search Member (Name or ID)</label>
+    <input id="payerSearchInput" type="text" placeholder="Type member name or ID to filter dropdown..." oninput="filterPayerDropdown()" />
+
     <label style="font-weight:700;">Select Member & Pay</label>
     <select id="payerSelect"></select>
 
-    <label style="font-weight:700;">Custom Amount (₹1 ya usse zyada kitni bhi)</label>
-    <input id="amountInput" type="number" min="1" step="any" value="100" placeholder="Enter amount (₹1 or more)" oninput="syncPaymentAmount()" />
-    <small id="amtMsg" style="color:#4b5563; display:block; margin-bottom:8px;">Paying ₹100</small>
+    <label style="font-weight:700;">Custom Amount (Any Amount)</label>
+    <input id="amountInput" type="number" min="0.01" step="any" value="100" placeholder="Enter any amount" oninput="syncPaymentAmount()" />
+    <small id="amtMsg" style="color:#4b5563; display:block; margin-bottom:8px;">Amount: ₹100</small>
 
     <input id="utrInput" type="text" placeholder="UTR / Ref note (optional)" />
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -74,7 +77,8 @@
       <h3 id="dashTitle" style="margin:0; font-size:17px;">Members Dashboard</h3>
       <button class="btn btn-sm" type="button" onclick="exportCsv()">Export CSV</button>
     </div>
-    <input id="searchInput" type="text" placeholder="Search member name..." oninput="render()" />
+    <label style="font-weight:700; display:block;">Search in Dashboard</label>
+    <input id="searchInput" type="text" placeholder="Search member name or ID..." oninput="render()" />
     <div id="listContainer"></div>
   </div>
 
@@ -117,35 +121,5 @@
 
     function getAmountValue() {
       const inp = document.getElementById("amountInput");
-      const val = Number(inp ? inp.value : 0);
-      return Number.isFinite(val) ? val : NaN;
-    }
-
-    function formatAmt(amt) {
-      return Number.isInteger(amt) ? String(amt) : String(Number(amt.toFixed(2)));
-    }
-
-    function syncPaymentAmount() {
-      const rawAmt = getAmountValue();
-      const upiBtn = document.getElementById("upiPayBtn");
-      const subBtn = document.getElementById("submitPayBtn");
-      const msg = document.getElementById("amtMsg");
-
-      if (!Number.isFinite(rawAmt) || rawAmt < 1) {
-        if (msg) {
-          msg.style.color = "#b91c1c";
-          msg.textContent = "Kripya ₹1 ya usse zyada amount daalein.";
-        }
-        if (upiBtn) upiBtn.textContent = "Open UPI App";
-        if (subBtn) subBtn.textContent = "Submit Paid";
-        return;
-      }
-
-      const amtStr = formatAmt(rawAmt);
-      if (msg) {
-        msg.style.color = "#4b5563";
-        msg.textContent = "Paying ₹" + amtStr;
-      }
-      if (upiBtn) {
-        upiBtn.href = "upi://pay?pa=adity
-          
+      const val = Number(inp ? inp.value :
+                         
